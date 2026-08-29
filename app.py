@@ -13,35 +13,24 @@ import os
 st.set_page_config(page_title="Sistem Restock ML", layout="wide")
 
 # ==============================================================================
-# CSS KUSTOM UNTUK UI (TOMBOL LOGOUT & RADIO BUTTON TENGAH)
+# CSS KUSTOM UNTUK UI (TOMBOL LOGOUT UKURAN TETAP & DI TENGAH)
 # ==============================================================================
 st.markdown("""
     <style>
-    [data-testid="stSidebar"] .stButton > button:hover {
+    /* Desain khusus untuk tombol Logout (Tipe Primary) */
+    .stButton > button[kind="primary"] {
+        background-color: transparent !important;
+        color: #ff4c4c !important;
+        border: 1px solid rgba(255, 76, 76, 0.5) !important;
+        max-width: 150px !important;      /* Kunci ukuran maksimal agar tidak melar saat sidebar ditutup */
+        margin: 0 auto !important;        /* Kunci posisi agar selalu persis di tengah kolom */
+        display: block !important;
+    }
+    .stButton > button[kind="primary"]:hover {
         background-color: #ff4c4c !important;
         color: white !important;
         border-color: #ff4c4c !important;
         transition: all 0.2s ease-in-out;
-    }
-    [data-testid="stSidebar"] .stButton > button {
-        color: #ff4c4c !important;
-        border-color: rgba(255, 76, 76, 0.5) !important;
-    }
-    section[data-testid="stMain"] .stRadio > label {
-        display: flex;
-        justify-content: center;
-    }
-    section[data-testid="stMain"] .stRadio > label p {
-        font-size: 1.15rem !important;
-        font-weight: 600 !important;
-        margin-bottom: 0.5rem;
-    }
-    section[data-testid="stMain"] div[role="radiogroup"] {
-        justify-content: center !important;
-        gap: 3rem !important; 
-    }
-    section[data-testid="stMain"] div[role="radiogroup"] label p {
-        font-size: 1.1rem !important;
     }
     </style>
 """, unsafe_allow_html=True)
@@ -68,7 +57,7 @@ if 'df_master' not in st.session_state:
 
 if 'riwayat_forecast' not in st.session_state:
     st.session_state['riwayat_forecast'] = pd.DataFrame(columns=[
-        'Waktu Peramalan', 'Nama Produk', 'Metode', 'Rekomendasi Kuantitas', 'Estimasi Waktu'
+        'Waktu Peramalan', 'Nama Produk', 'Metode', 'Rekomendasi Kuantitas', 'Estimasi Waktu', 'Reorder Point (ROP)'
     ])
 
 # ==============================================================================
@@ -114,21 +103,30 @@ else:
     role_user = st.session_state['role']
 
     # --------------------------------------------------------------------------
-    # SIDEBAR & Form Input Data
+    # HEADER UTAMA & LOGOUT (DIPOSISIKAN TERPUSAT DI KOLOM KANAN)
     # --------------------------------------------------------------------------
-    st.sidebar.markdown(f"**Status:** Login sebagai {role_user}")
-    if st.sidebar.button("Keluar (Logout)"):
-        st.session_state['logged_in'] = False
-        st.session_state['role'] = None
-        st.rerun()
-        
-    st.sidebar.markdown("---")
-    st.sidebar.title("📂 Form Input Data")
+    col_judul, col_logout = st.columns([4.5, 1.2]) 
     
-    if st.session_state['last_uploaded']:
-        st.sidebar.info(f"💾 **Memori Aktif:**\n{st.session_state['last_uploaded']}")
-    else:
-        st.sidebar.info("💾 **Memori Aktif:**\nData Bawaan (Dummy)")
+    with col_judul:
+        st.title("Sistem Informasi Optimalisasi Restock berbasis Machine Learning")
+        
+    with col_logout:
+        icon_role = "👑 Owner" if role_user == "Owner" else "👨‍💻 Admin"
+        
+        # Format text-align 'center' agar tulisan status tepat berada di atas tengah tombol
+        st.markdown(f"<div style='text-align: center; padding-bottom: 5px; font-size: 1.1em;'>Status: <b>{icon_role}</b></div>", unsafe_allow_html=True)
+        
+        if st.button("Keluar (Logout)", use_container_width=True, type="primary"):
+            st.session_state['logged_in'] = False
+            st.session_state['role'] = None
+            st.rerun()
+
+    st.markdown("<br>", unsafe_allow_html=True)
+
+    # --------------------------------------------------------------------------
+    # SIDEBAR & PENGATURAN DATA
+    # --------------------------------------------------------------------------
+    st.sidebar.title("📂 Pengaturan Data")
         
     uploaded_file = st.sidebar.file_uploader("Timpa Master Stok dengan File", type=["xlsx", "xls", "csv"])
     
@@ -184,16 +182,42 @@ else:
         except Exception as e:
             st.sidebar.error(f"Gagal memproses file: {e}. Terjadi kesalahan saat membaca dokumen.")
 
+    # PANDUAN SISTEM DI SIDEBAR
+    st.sidebar.markdown("---")
+    st.sidebar.title("📖 Panduan Sistem")
+    with st.sidebar.expander("Klik untuk membaca Peran & Wewenang"):
+        st.markdown("""
+        **1. Hak Akses Admin**
+        _Fokus pada manajemen kelengkapan data._
+        * **Master Stok:** Memantau dan mengunduh rekapan data penjualan terbaru.
+        * **Input Data Baru:** Menambahkan produk baru atau memperbarui data penjualan secara manual tanpa perlu Excel.
+        * **Upload File:** Mengganti seluruh struktur database secara massal menggunakan file Excel/CSV.
+        * _(Catatan: Admin tidak memiliki akses ke fitur Peramalan dan Laporan Keuangan)._
+        
+        ---
+        
+        **2. Hak Akses Owner**
+        _Fokus pada analisis dan keputusan strategis._
+        * **Dashboard:** Memantau kinerja ringkas toko.
+        * **Forecasting & ROP:** Memanfaatkan *Machine Learning* untuk memprediksi target restock bulan depan, menghitung kapan harus melakukan pemesanan ulang (Reorder Point), dan mengetahui kapan stok akan habis.
+        * **Keuangan:** Menganalisis total omset, modal (HPP), dan melacak produk mana yang memberikan *Margin Profit (%)* terbesar.
+        * _(Catatan: Owner tidak perlu melakukan input ketik data secara manual)._
+        """)
+
+    # MEMORI AKTIF DI PALING BAWAH
+    st.sidebar.markdown("---")
+    if st.session_state['last_uploaded']:
+        st.sidebar.info(f"💾 **Memori Aktif:**\n{st.session_state['last_uploaded']}")
+    else:
+        st.sidebar.info("💾 **Memori Aktif:**\nData Bawaan (Dummy)")
+
     df_clean = st.session_state['df_master']
 
     # --------------------------------------------------------------------------
     # KONTEN UTAMA: TABS
     # --------------------------------------------------------------------------
-    st.title("Sistem Informasi Optimalisasi Restock berbasis Machine Learning")
-    st.markdown("<br>", unsafe_allow_html=True)
-    
     if role_user == "Owner":
-        tabs = st.tabs(["🏠 Dashboard", "🔮 Forecasting", "📦 Master Stok", "💰 Keuangan"])
+        tabs = st.tabs(["🏠 Dashboard", "🔮 Forecasting & ROP", "📦 Master Stok", "💰 Keuangan"])
         tab_dash, tab_forecast, tab_stok, tab_keu = tabs
     else:
         tabs = st.tabs(["🏠 Dashboard", "📦 Master Stok", "➕ Input Data Baru"])
@@ -222,26 +246,48 @@ else:
     # ==========================================================================
     if role_user == "Owner":
         with tab_forecast:
-            st.header("🔮 Peramalan Kuantitas Restock")
+            st.header("🔮 Peramalan Kuantitas & Reorder Point")
             st.markdown("<br>", unsafe_allow_html=True)
             col_form, col_hasil = st.columns([1, 1.2])
             
             with col_form:
                 with st.container(border=True):
                     with st.form("owner_forecast_form", border=False):
-                        metode_pilihan = st.selectbox("Pilih Metode Peramalan:", ["Random Forest Regressor", "Regresi Linier", "Keduanya"])
+                        
+                        metode_pilihan = st.radio(
+                            "Pilih Metode Peramalan:", 
+                            ["Random Forest Regressor", "Regresi Linier", "Keduanya"],
+                            horizontal=False,
+                            help="💡 Random Forest: Menggunakan banyak perkiraan dari pola data sebelumnya, lalu menggabungkannya menjadi satu prediksi. Cocok untuk penjualan yang naik-turun atau tidak menentu.\n\n💡 Regresi Linier: Melihat kecenderungan penjualan dari waktu ke waktu untuk memperkirakan nilai berikutnya. Cocok untuk penjualan yang memiliki tren naik atau turun yang relatif teratur."
+                        )
+                        
                         st.markdown("<br>", unsafe_allow_html=True)
                         
                         daftar_produk = df_clean['Nama Barang'].unique().tolist()
                         produk_pilihan = st.selectbox("Pilih Produk yang Ingin Diprediksi:", daftar_produk)
                         
                         st.markdown("<hr>", unsafe_allow_html=True)
+                        st.markdown("**Pengaturan Reorder Point (ROP) & Estimasi Waktu**")
                         
-                        hitung_estimasi_waktu = st.checkbox("Saya ingin memprediksi kapan waktu restock (membutuhkan data sisa stok saat ini)", value=False)
-                        if hitung_estimasi_waktu:
-                            stok_saat_ini = st.number_input("Sisa Stok di Gudang Saat Ini (Unit):", min_value=0, value=0, step=1)
-                        else:
-                            stok_saat_ini = 0
+                        stok_saat_ini = st.number_input(
+                            "📦 Sisa Stok di Gudang Saat Ini (Unit):", 
+                            min_value=0, value=0, step=1,
+                            help="Masukkan jumlah fisik barang yang tersisa di gudang saat ini. Digunakan untuk memprediksi kapan Anda harus memesan lagi."
+                        )
+                        
+                        col_rop1, col_rop2 = st.columns(2)
+                        with col_rop1:
+                            lead_time = st.number_input(
+                                "⏳ Lead Time (Hari):", 
+                                min_value=0, value=3, step=1,
+                                help="Waktu Tunggu: Berapa lama waktu yang dibutuhkan sejak Anda memesan barang hingga tiba di gudang."
+                            )
+                        with col_rop2:
+                            safety_stock = st.number_input(
+                                "🛡️ Safety Stock (Unit):", 
+                                min_value=0, value=2, step=1,
+                                help="Stok Aman: Jumlah stok cadangan ekstra untuk berjaga-jaga jika pengiriman telat atau permintaan melonjak mendadak."
+                            )
                         
                         st.markdown("<br>", unsafe_allow_html=True)
                         submit_owner = st.form_submit_button("Lakukan Peramalan")
@@ -268,31 +314,47 @@ else:
                             next_pred = model_obj.predict(input_pred)[0]
                             pred_riil = max(0, round(next_pred))
                             
-                            if hitung_estimasi_waktu:
-                                if pred_riil > 0:
-                                    sisa_bulan = stok_saat_ini / pred_riil
-                                    if sisa_bulan < 1:
-                                        waktu_restock = "Segera (Bulan Ini)"
-                                    elif 1 <= sisa_bulan < 2:
-                                        waktu_restock = "Bulan Depan"
-                                    else:
-                                        waktu_restock = f"{int(sisa_bulan)} Bulan Lagi"
-                                else:
-                                    waktu_restock = "Belum Perlu (Prediksi Penjualan 0)"
-                            else:
-                                waktu_restock = "Bulan Depan (Berdasarkan 1 Periode Prediksi)"
+                            bulan_indo = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"]
+                            bulan_sekarang = datetime.date.today().month
+                            tahun_sekarang = datetime.date.today().year
                             
-                            st.info(f"💡 Kuantitas Restock ({nama_model}): **{pred_riil} unit**")
+                            if pred_riil > 0:
+                                sisa_bulan = stok_saat_ini / pred_riil
+                                tambahan_bulan = int(sisa_bulan)
+                                
+                                bulan_target_num = bulan_sekarang + tambahan_bulan
+                                tahun_target = tahun_sekarang + ((bulan_target_num - 1) // 12)
+                                bulan_indeks = (bulan_target_num - 1) % 12
+                                
+                                nama_bulan_target = bulan_indo[bulan_indeks]
+                                waktu_restock = f"Bulan {nama_bulan_target} {tahun_target}"
+                            else:
+                                waktu_restock = "Belum Perlu (Prediksi Penjualan 0)"
+                            
+                            penjualan_harian = pred_riil / 30
+                            rop_val = int(round((penjualan_harian * lead_time) + safety_stock))
+                            
+                            if stok_saat_ini <= rop_val:
+                                status_rop = f"🚨 STOK KRITIS! (Sisa {stok_saat_ini} ≤ ROP {rop_val})"
+                                st.error(f"**STATUS ROP:** {status_rop} - Segera lakukan pesanan!")
+                            else:
+                                status_rop = f"✅ AMAN (Sisa {stok_saat_ini} > ROP {rop_val})"
+                                st.success(f"**STATUS ROP:** {status_rop}")
+                            
+                            label_rop_tabel = str(rop_val)
+                            
+                            st.info(f"💡 Rekomendasi Kuantitas Restock ({nama_model}): **{pred_riil} unit**")
                             st.warning(f"⏳ Perkiraan Harus Restock: **{waktu_restock}**")
-                            st.success(f"📈 Akurasi Galat (MAPE): **{mape_val*100:.2f}%**")
-                            st.markdown("<br>", unsafe_allow_html=True)
+                            st.markdown(f"📈 Akurasi Galat (MAPE): **{mape_val*100:.2f}%**")
+                            st.markdown("<hr>", unsafe_allow_html=True)
                             
                             riwayat_baru = pd.DataFrame([{
                                 'Waktu Peramalan': waktu_sekarang, 
                                 'Nama Produk': produk_pilihan, 
                                 'Metode': nama_model, 
                                 'Rekomendasi Kuantitas': f"{pred_riil} unit",
-                                'Estimasi Waktu': waktu_restock
+                                'Estimasi Waktu': waktu_restock,
+                                'Reorder Point (ROP)': label_rop_tabel
                             }])
                             st.session_state['riwayat_forecast'] = pd.concat([st.session_state['riwayat_forecast'], riwayat_baru], ignore_index=True)
 
@@ -315,7 +377,7 @@ else:
                 st.dataframe(st.session_state['riwayat_forecast'], use_container_width=True)
 
         # ==========================================================================
-        # TAB KEUANGAN (DENGAN FITUR FILTER)
+        # TAB KEUANGAN
         # ==========================================================================
         with tab_keu:
             st.header("Laporan Keuangan & Profitabilitas")
@@ -326,11 +388,14 @@ else:
             else:
                 st.markdown("<br>", unsafe_allow_html=True)
                 
-                # --- FITUR FILTER DATA KEUANGAN ---
                 daftar_filter = ["Keseluruhan (Semua Produk)"] + list(df_clean['Nama Barang'].unique())
-                pilihan_filter = st.selectbox("📊 Pilih Tampilan Data Analisis:", daftar_filter)
                 
-                # Terapkan filter pada dataframe
+                pilihan_filter = st.selectbox(
+                    "📊 Pilih Tampilan Data Analisis:", 
+                    daftar_filter,
+                    help="Gunakan menu ini untuk menyaring laporan. Pilih 'Keseluruhan' untuk performa total toko, atau pilih nama satu produk untuk melihat laba spesifik produk tersebut."
+                )
+                
                 if pilihan_filter == "Keseluruhan (Semua Produk)":
                     df_filtered = df_clean.copy()
                     judul_ringkasan = "1. Ringkasan Finansial Keseluruhan"
@@ -338,7 +403,6 @@ else:
                     df_filtered = df_clean[df_clean['Nama Barang'] == pilihan_filter].copy()
                     judul_ringkasan = f"1. Ringkasan Finansial: {pilihan_filter}"
 
-                # Agregasi dari data yang sudah difilter
                 df_keuangan = df_filtered.groupby('Nama Barang').agg({
                     'Pendapatan': 'sum',
                     'Keuntungan': 'sum'
@@ -350,25 +414,44 @@ else:
                 
                 st.markdown("<br>", unsafe_allow_html=True)
                 
-                st.subheader(judul_ringkasan)
+                st.subheader(judul_ringkasan, help="Metrik di bawah ini adalah kalkulasi total dari seluruh produk yang Anda pilih pada filter di atas.")
+                
                 total_pendapatan_all = df_keuangan['Pendapatan'].sum()
                 total_keuntungan_all = df_keuangan['Keuntungan'].sum()
                 total_modal_all = df_keuangan['Modal (HPP)'].sum()
                 avg_margin_all = (total_keuntungan_all / total_pendapatan_all * 100) if total_pendapatan_all > 0 else 0
                 
-                col_m1, col_m2, col_m3, col_m4 = st.columns(4)
-                with col_m1:
-                    st.info(f"**Total Pendapatan:**\n### Rp {total_pendapatan_all:,.0f}")
-                with col_m2:
-                    st.warning(f"**Estimasi Total Modal:**\n### Rp {total_modal_all:,.0f}")
-                with col_m3:
-                    st.success(f"**Total Keuntungan:**\n### Rp {total_keuntungan_all:,.0f}")
-                with col_m4:
-                    st.error(f"**Rata-rata Margin:**\n### {avg_margin_all:.2f}%")
+                with st.container(border=True):
+                    col_m1, col_m2, col_m3, col_m4 = st.columns(4)
+                    with col_m1:
+                        st.metric(
+                            label="Total Pendapatan", 
+                            value=f"Rp {total_pendapatan_all:,.0f}", 
+                            help="Uang kotor (omset) yang berhasil didapatkan dari hasil transaksi penjualan."
+                        )
+                    with col_m2:
+                        st.metric(
+                            label="Estimasi Total Modal", 
+                            value=f"Rp {total_modal_all:,.0f}", 
+                            help="Harga Pokok Penjualan (HPP). Ini adalah uang modal awal / kulakan barang. Dihitung dari (Pendapatan - Keuntungan)."
+                        )
+                    with col_m3:
+                        st.metric(
+                            label="Total Keuntungan", 
+                            value=f"Rp {total_keuntungan_all:,.0f}", 
+                            help="Laba bersih yang Anda dapatkan (uang masuk setelah dipotong modal awal)."
+                        )
+                    with col_m4:
+                        st.metric(
+                            label="Rata-rata Margin", 
+                            value=f"{avg_margin_all:.2f}%", 
+                            help="Persentase laba murni. Semakin tinggi persentasenya, artinya produk tersebut sangat menguntungkan toko meskipun modalnya kecil."
+                        )
                 
                 st.markdown("<hr>", unsafe_allow_html=True)
                 
-                st.subheader("2. Tabel Rincian Finansial & Margin")
+                st.subheader("2. Tabel Rincian Finansial & Margin per Produk", help="Tabel ini membedah keempat metrik di atas secara rinci untuk masing-masing barang. Anda bisa mengklik judul kolom (misal: Margin Profit) untuk mengurutkan datanya.")
+                
                 df_tampil = df_keuangan.copy()
                 df_tampil['Pendapatan'] = df_tampil['Pendapatan'].apply(lambda x: f"Rp {x:,.0f}")
                 df_tampil['Modal (HPP)'] = df_tampil['Modal (HPP)'].apply(lambda x: f"Rp {x:,.0f}")
@@ -382,13 +465,13 @@ else:
                 col_g1, col_g2 = st.columns(2)
                 
                 with col_g1:
-                    st.subheader("3. Pendapatan vs Keuntungan")
+                    st.subheader("3. Pendapatan vs Keuntungan", help="Diagram batang ini berfungsi untuk melihat perbandingan secara visual. Porsi berwarna merah muda adalah Pendapatan (omset kotor), sedangkan abu-abu adalah porsi Keuntungannya.")
                     st.write("Melihat perbandingan volume transaksi produk.")
                     chart_data = df_keuangan.set_index('Nama Barang')[['Pendapatan', 'Keuntungan']]
                     st.bar_chart(chart_data)
                 
                 with col_g2:
-                    st.subheader("4. Tingkat Profitabilitas (Margin %)")
+                    st.subheader("4. Tingkat Profitabilitas (Margin %)", help="Diagram ini secara otomatis diurutkan dari margin terbesar ke terkecil. Produk yang berada paling atas adalah produk paling 'Efisien & Cuan'. Fokuslah memprioritaskan stok produk tersebut!")
                     st.write("Semakin tinggi, semakin menguntungkan modalnya.")
                     margin_data = df_keuangan.sort_values(by='Margin Profit (%)', ascending=False)
                     chart_margin = margin_data.set_index('Nama Barang')[['Margin Profit (%)']]
@@ -401,7 +484,11 @@ else:
         with tab_input:
             st.header("Input Data Baru")
             with st.container(border=True):
-                mode_input = st.radio("Pilih Mode Input Data:", ["🔄 Update Produk yang Ada", "➕ Tambah Produk Baru"], horizontal=True)
+                mode_input = st.radio(
+                    "Pilih Mode Input Data:", 
+                    ["🔄 Update Produk yang Ada", "➕ Tambah Produk Baru"], 
+                    horizontal=True
+                )
                 st.markdown("<hr>", unsafe_allow_html=True)
                 
                 if mode_input == "🔄 Update Produk yang Ada":
