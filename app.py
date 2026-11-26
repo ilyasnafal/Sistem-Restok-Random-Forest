@@ -523,6 +523,36 @@ else:
     # ==========================================================================
     with tab_stok:
         st.header("Master Stok")
-        st.dataframe(st.session_state['df_master'], use_container_width=True)
+
+        if role_user == "Admin":
+            # Fitur hapus baris (khusus Admin): centang kolom "Hapus", lalu klik tombol hapus
+            if 'pesan_hapus' in st.session_state:
+                st.success(st.session_state.pop('pesan_hapus'))
+
+            df_edit = st.session_state['df_master'].reset_index(drop=True).copy()
+            df_edit.insert(0, 'Hapus', False)
+
+            hasil_edit = st.data_editor(
+                df_edit,
+                use_container_width=True,
+                hide_index=True,
+                disabled=[c for c in df_edit.columns if c != 'Hapus'],
+                column_config={"Hapus": st.column_config.CheckboxColumn("🗑️ Hapus", help="Centang baris yang ingin dihapus.", default=False)},
+                key="editor_master_stok"
+            )
+
+            baris_dipilih = hasil_edit.index[hasil_edit['Hapus']].tolist()
+
+            if baris_dipilih:
+                st.warning(f"⚠️ {len(baris_dipilih)} baris dipilih untuk dihapus. Tindakan ini tidak dapat dibatalkan.")
+                if st.button(f"🗑️ Hapus {len(baris_dipilih)} Baris Terpilih", key="btn_hapus_baris"):
+                    df_baru = st.session_state['df_master'].reset_index(drop=True).drop(index=baris_dipilih).reset_index(drop=True)
+                    st.session_state['df_master'] = df_baru
+                    df_baru.to_csv('master_stok_terkini.csv', index=False)
+                    st.session_state['pesan_hapus'] = f"✅ {len(baris_dipilih)} baris berhasil dihapus dari Master Stok."
+                    st.rerun()
+        else:
+            st.dataframe(st.session_state['df_master'], use_container_width=True)
+
         csv_data = st.session_state['df_master'].to_csv(index=False).encode('utf-8')
         st.download_button(label="📥 Unduh Data Master Stok (CSV)", data=csv_data, file_name=f"Master_Stok_Terbaru_{datetime.date.today()}.csv", mime="text/csv")
